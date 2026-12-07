@@ -24,7 +24,7 @@ jobs:
         run: mvn clean package
       - name: Verify Java4Shell demo mitigation
         run: |
-          grep -F "FROM eclipse-temurin:21.0.13_11-jdk-jammy" Dockerfile
+          grep -F "FROM eclipse-temurin:21.0.8_9-jdk-jammy" Dockerfile
           grep -F -- "-XX:-UseBASE64Intrinsics" entrypoint.sh
       - name: Build container image
         run: docker build -t ghcr.io/kushal-bhattad/java-order-service:${{ github.sha }} .
