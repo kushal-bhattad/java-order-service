@@ -1,60 +1,54 @@
-name: Java Extended CI/CD
-
+name: Java Real Container CI/CD
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
-
+  workflow_dispatch:
 permissions:
   contents: read
   packages: write
   security-events: write
-
 jobs:
-  build-test-scan:
+  build-test-image-scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Initialize registry and cache
-        run: sleep 20
-      - run: mvn clean package
-      - name: Run Java unit verification
-        run: mvn test
+      - name: Build and test
+        run: mvn clean package
       - name: Verify Java4Shell demo mitigation
         run: |
           grep -F "FROM eclipse-temurin:21.0.13_11-jdk-jammy" Dockerfile
           grep -F "-XX:-UseBASE64Intrinsics" entrypoint.sh
-      - name: Docker build
+      - name: Build container image
         run: docker build -t ghcr.io/kushal-bhattad/java-order-service:${{ github.sha }} .
-      - name: Registry login
-        run: echo "${{ github.token }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-      - name: Push image to registry
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - name: Push container image
         run: docker push ghcr.io/kushal-bhattad/java-order-service:${{ github.sha }}
-      - name: Trivy rescan
+      - name: Trivy rescan pushed image
         uses: aquasecurity/trivy-action@0.28.0
         with:
-          scan-type: fs
-          scan-ref: .
+          image-ref: ghcr.io/kushal-bhattad/java-order-service:${{ github.sha }}
           format: sarif
           output: trivy-java.sarif
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           exit-code: '0'
-      - run: sleep 20
       - name: Upload scan evidence
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
           sarif_file: trivy-java.sarif
-
   deploy-demo-qa:
-    needs: build-test-scan
+    needs: build-test-image-scan
     runs-on: ubuntu-latest
     environment: demo-qa
     steps:
-      - run: sleep 20
-      - run: echo "Java image deployed to demo/QA"
+      - name: Deploy scanned image to demo QA
+        run: echo "Java image deployed"
