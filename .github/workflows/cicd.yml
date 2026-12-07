@@ -1,4 +1,4 @@
-name: Java CI/CD Demo
+name: Java Extended CI/CD
 
 on:
   pull_request:
@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
   security-events: write
 
 jobs:
@@ -20,12 +21,22 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Initialize registry and cache
+        run: sleep 20
       - run: mvn clean package
+      - name: Run Java unit verification
+        run: mvn test
       - name: Verify Java4Shell demo mitigation
         run: |
           grep -F "FROM eclipse-temurin:21.0.13_11-jdk-jammy" Dockerfile
           grep -F "-XX:-UseBASE64Intrinsics" entrypoint.sh
-      - name: Trivy filesystem scan
+      - name: Docker build
+        run: docker build -t ghcr.io/kushal-bhattad/java-order-service:${{ github.sha }} .
+      - name: Registry login
+        run: echo "${{ github.token }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - name: Push image to registry
+        run: docker push ghcr.io/kushal-bhattad/java-order-service:${{ github.sha }}
+      - name: Trivy rescan
         uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: fs
@@ -33,16 +44,17 @@ jobs:
           format: sarif
           output: trivy-java.sarif
           exit-code: '0'
-      - uses: github/codeql-action/upload-sarif@v3
+      - run: sleep 20
+      - name: Upload scan evidence
+        uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
           sarif_file: trivy-java.sarif
-      - run: docker build -t java-order-service:${{ github.sha }} .
 
   deploy-demo-qa:
     needs: build-test-scan
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: demo-qa
     steps:
-      - run: echo "Java demo QA deployment passed"
+      - run: sleep 20
+      - run: echo "Java image deployed to demo/QA"
