@@ -1,0 +1,54 @@
+name: AutoPatch PR Verification
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build and test
+        run: mvn clean package
+
+      - name: Verify fictional Java4Shell mitigation
+        shell: bash
+        run: |
+          set -e
+          grep -F "FROM eclipse-temurin:21.0.13_11-jdk-jammy" Dockerfile
+          grep -F "-XX:-UseBASE64Intrinsics" entrypoint.sh
+
+      - name: Run Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: trivy-results.sarif
+          exit-code: '0'
+
+      - name: Upload Trivy SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: Build and scan container
+        run: |
+          docker build -t java-order-service:${{ github.sha }} .

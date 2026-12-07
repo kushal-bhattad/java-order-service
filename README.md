@@ -34,3 +34,14 @@ which is all the pipeline needs to demonstrate "detect → patch → PR → veri
 
 - `main` — baseline (pre-mitigation)
 - `fix/CVE-2026-114938-jvm-mitigation` — patched, created by the remediation prototype
+
+## Automated pull-request verification
+
+Pull requests to `main` run `.github/workflows/autopatch.yml`, which:
+
+- builds and tests with Java 21/Maven;
+- verifies the demo Dockerfile and JVM mitigation values;
+- scans the repository with Trivy and uploads SARIF results;
+- builds the container image.
+
+The Java4Shell identifier `CVE-2026-114938` is a demo-only, unverified ticket label. Its patch is deliberately illustrative and must not be interpreted as a confirmed vendor advisory or real CVE mitigation.
